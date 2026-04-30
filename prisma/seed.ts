@@ -68,7 +68,9 @@ async function main() {
     });
   }
 
-  await seedDemoUser();
+  if (process.env.SEED_DEMO_USER === "true" || process.env.NODE_ENV !== "production") {
+    await seedDemoUser();
+  }
 
   console.log(`Seed complete: ${CATEGORY_SEED.length} categories, ${questionRows.length} questions, ${TRAIT_MAPPINGS.length} trait mappings.`);
   if (sourceQuestions.length < 240) {
