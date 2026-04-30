@@ -1,0 +1,612 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WorkspaceRole {
+  owner
+  admin
+  member
+}
+
+enum WorkspaceType {
+  personal
+  company
+}
+
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  canceled
+  free
+}
+
+enum CategoryGroup {
+  psychotype
+  archetype
+}
+
+enum Gender {
+  male
+  female
+  other
+}
+
+enum QuestionBlock {
+  psychotype_short
+  male_archetype
+  female_archetype
+}
+
+enum TestSessionStatus {
+  started
+  completed
+  abandoned
+}
+
+enum SessionSubjectType {
+  owner
+  assessment_person
+}
+
+enum ScenarioType {
+  hiring
+  partnership
+  employee
+  client
+  personal
+  self_knowledge
+  other
+}
+
+enum LinkStatus {
+  active
+  expired
+  disabled
+}
+
+enum PrivacyMode {
+  private
+  workspace
+}
+
+enum SubmissionStatus {
+  opened
+  started
+  completed
+  blocked
+}
+
+enum PersonStatus {
+  new
+  reviewing
+  hired
+  declined
+  partner
+  client
+  archived
+}
+
+enum RiskLevel {
+  low
+  medium
+  high
+}
+
+enum ConfidenceLevel {
+  low
+  medium
+  high
+}
+
+enum DerivedTrait {
+  independence
+  stress_resilience
+  systemness
+  empathy
+  conflictness
+  decision_speed
+  leadership
+  execution
+  creativity
+  risk_tolerance
+  loyalty
+  control_need
+  ambiguity_work
+  communication_softness
+  dominance
+  emotional_sensitivity
+}
+
+enum AIReportStatus {
+  draft
+  generated
+  failed
+}
+
+enum ChatRole {
+  user
+  assistant
+  system
+}
+
+enum AuditAction {
+  register
+  login
+  onboarding_completed
+  assessment_link_created
+  assessment_submitted
+  report_generated
+  comparison_generated
+  interview_kit_generated
+  person_updated
+  note_created
+  data_exported
+  data_deleted
+}
+
+model User {
+  id                   String              @id @default(cuid())
+  email                String              @unique
+  passwordHash         String
+  name                 String?
+  roleTitle            String?
+  phone                String?
+  image                String?
+  onboardingCompleted  Boolean             @default(false)
+  personalWorkspaceId  String?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  memberships          WorkspaceMember[]
+  createdLinks         AssessmentLink[]    @relation("LinkCreator")
+  ownedSessions        TestSession[]       @relation("SessionOwner")
+  notes                PersonNote[]
+  auditLogs            AuditLog[]
+  chatMessages         ChatMessage[]
+  passwordResetTokens  PasswordResetToken[]
+
+  @@index([personalWorkspaceId])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Workspace {
+  id            String            @id @default(cuid())
+  name          String
+  type          WorkspaceType     @default(personal)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  members       WorkspaceMember[]
+  subscription  Subscription?
+  links         AssessmentLink[]
+  people        Person[]
+  sessions      TestSession[]
+  tags          Tag[]
+  auditLogs     AuditLog[]
+}
+
+model WorkspaceMember {
+  id          String        @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        WorkspaceRole @default(member)
+  createdAt   DateTime      @default(now())
+
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+model Subscription {
+  id                 String             @id @default(cuid())
+  workspaceId        String             @unique
+  status             SubscriptionStatus @default(free)
+  plan               String             @default("private")
+  provider           String             @default("internal")
+  providerCustomerId String?
+  providerSubId      String?
+  currentPeriodEnd   DateTime?
+  limits             Json?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  workspace          Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model Category {
+  id            Int            @id
+  code          String         @unique
+  name          String
+  group         CategoryGroup
+  gender        Gender?
+  description   String?
+  sortOrder     Int
+  createdAt     DateTime       @default(now())
+
+  questions     Question[]
+  profileResults ProfileResult[]
+  traitMappings TraitMapping[]
+}
+
+model Question {
+  id          Int           @id
+  text        String
+  categoryId  Int
+  block       QuestionBlock
+  gender      Gender?
+  sortOrder   Int
+  source      String        @default("afd.txt")
+  createdAt   DateTime      @default(now())
+
+  category    Category      @relation(fields: [categoryId], references: [id])
+  answers     Answer[]
+
+  @@index([block, gender])
+  @@index([categoryId])
+}
+
+model TraitMapping {
+  id          String       @id @default(cuid())
+  trait       DerivedTrait
+  categoryId  Int
+  weight      Float
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  category    Category     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([trait, categoryId])
+}
+
+model TestSession {
+  id              String             @id @default(cuid())
+  workspaceId     String
+  ownerUserId     String?
+  personId        String?
+  subjectType     SessionSubjectType
+  gender          Gender
+  status          TestSessionStatus  @default(started)
+  startedAt       DateTime           @default(now())
+  completedAt     DateTime?
+  confidenceLevel ConfidenceLevel?
+  rawScores       Json?
+  metadata        Json?
+
+  workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  ownerUser       User?              @relation("SessionOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  person          Person?            @relation(fields: [personId], references: [id], onDelete: Cascade)
+  submission      AssessmentSubmission?
+  answers         Answer[]
+  profileResults  ProfileResult[]
+  traitResults    DerivedTraitResult[]
+  riskProfile     RiskProfile?
+  aiReports       AIReport[]
+  comparisonAsPerson ComparisonReport[] @relation("PersonSessionComparison")
+  comparisonAsOwner  ComparisonReport[] @relation("OwnerSessionComparison")
+  interviewKits   InterviewKit[]
+
+  @@index([workspaceId, subjectType])
+  @@index([personId])
+  @@index([ownerUserId])
+}
+
+model Answer {
+  id          String      @id @default(cuid())
+  sessionId   String
+  questionId  Int
+  value       Float
+  createdAt   DateTime    @default(now())
+
+  session     TestSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  question    Question    @relation(fields: [questionId], references: [id])
+
+  @@unique([sessionId, questionId])
+  @@index([questionId])
+}
+
+model ProfileResult {
+  id          String        @id @default(cuid())
+  sessionId   String
+  categoryId  Int
+  score       Float
+  percent     Float
+  rank        Int
+  group       CategoryGroup
+  createdAt   DateTime      @default(now())
+
+  session     TestSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  category    Category      @relation(fields: [categoryId], references: [id])
+
+  @@unique([sessionId, categoryId])
+  @@index([sessionId, group])
+}
+
+model DerivedTraitResult {
+  id          String        @id @default(cuid())
+  sessionId   String
+  trait       DerivedTrait
+  score       Float
+  level       RiskLevel
+  createdAt   DateTime      @default(now())
+
+  session     TestSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, trait])
+}
+
+model AssessmentLink {
+  id                 String                 @id @default(cuid())
+  workspaceId        String
+  createdById        String?
+  token              String                 @unique
+  title              String
+  scenario           ScenarioType
+  aiRequest          String
+  context            String
+  compareWithOwner   Boolean                @default(true)
+  expiresAt          DateTime?
+  maxSubmissions     Int?
+  allowParticipantSummary Boolean            @default(false)
+  privacy            PrivacyMode            @default(private)
+  status             LinkStatus             @default(active)
+  tags               String[]               @default([])
+  viewsCount         Int                    @default(0)
+  startedCount       Int                    @default(0)
+  completedCount     Int                    @default(0)
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  workspace          Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy          User?                  @relation("LinkCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  submissions        AssessmentSubmission[]
+  people             Person[]
+  reports            AIReport[]
+  comparisonReports  ComparisonReport[]
+  interviewKits      InterviewKit[]
+
+  @@index([workspaceId, status])
+}
+
+model AssessmentSubmission {
+  id             String           @id @default(cuid())
+  linkId         String
+  personId       String?
+  sessionId      String?          @unique
+  status         SubmissionStatus @default(opened)
+  consentGiven   Boolean          @default(false)
+  ipHash         String?
+  userAgent      String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime         @default(now())
+
+  link           AssessmentLink   @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  person         Person?          @relation(fields: [personId], references: [id], onDelete: SetNull)
+  session        TestSession?     @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+}
+
+model Person {
+  id              String                 @id @default(cuid())
+  workspaceId     String
+  assessmentLinkId String?
+  name            String
+  avatarUrl       String?
+  age             Int?
+  gender          Gender
+  email           String?
+  phone           String?
+  scenario        ScenarioType
+  status          PersonStatus           @default(new)
+  aiSummary       String?
+  fitScore        Int?
+  riskLevel       RiskLevel?
+  confidenceLevel ConfidenceLevel?
+  topPsychotypes  Json?
+  topArchetype    Json?
+  deletedAt       DateTime?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  workspace       Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  assessmentLink  AssessmentLink?        @relation(fields: [assessmentLinkId], references: [id], onDelete: SetNull)
+  submissions     AssessmentSubmission[]
+  sessions        TestSession[]
+  reports         AIReport[]
+  comparisonReports ComparisonReport[]
+  interviewKits   InterviewKit[]
+  chatThreads     ChatThread[]
+  notes           PersonNote[]
+  tags            PersonTag[]
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, scenario])
+}
+
+model AIReport {
+  id              String          @id @default(cuid())
+  workspaceId     String
+  personId        String
+  assessmentLinkId String?
+  sessionId       String
+  status          AIReportStatus  @default(generated)
+  summary         String
+  verdict         String
+  fitScore        Int
+  riskLevel       RiskLevel
+  confidenceLevel ConfidenceLevel
+  sections        Json
+  promptInput     Json?
+  model           String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  person          Person          @relation(fields: [personId], references: [id], onDelete: Cascade)
+  assessmentLink  AssessmentLink? @relation(fields: [assessmentLinkId], references: [id], onDelete: SetNull)
+  session         TestSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, personId])
+}
+
+model ComparisonReport {
+  id              String          @id @default(cuid())
+  workspaceId     String
+  personId        String
+  assessmentLinkId String?
+  ownerSessionId  String
+  personSessionId String
+  compatibilityScore Int
+  riskLevel       RiskLevel
+  sections        Json
+  promptInput     Json?
+  model           String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  person          Person          @relation(fields: [personId], references: [id], onDelete: Cascade)
+  assessmentLink  AssessmentLink? @relation(fields: [assessmentLinkId], references: [id], onDelete: SetNull)
+  ownerSession    TestSession     @relation("OwnerSessionComparison", fields: [ownerSessionId], references: [id], onDelete: Cascade)
+  personSession   TestSession     @relation("PersonSessionComparison", fields: [personSessionId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, personId])
+}
+
+model ChatThread {
+  id          String        @id @default(cuid())
+  workspaceId String
+  personId    String
+  title       String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  person      Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  messages    ChatMessage[]
+
+  @@index([workspaceId, personId])
+}
+
+model ChatMessage {
+  id          String     @id @default(cuid())
+  threadId    String
+  authorId    String?
+  role        ChatRole
+  content     String
+  metadata    Json?
+  createdAt   DateTime   @default(now())
+
+  thread      ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  author      User?      @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([threadId, createdAt])
+}
+
+model PersonNote {
+  id          String   @id @default(cuid())
+  personId    String
+  authorId    String?
+  body        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  person      Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  author      User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+}
+
+model Tag {
+  id          String      @id @default(cuid())
+  workspaceId String
+  name        String
+  color       String      @default("#0f766e")
+  createdAt   DateTime    @default(now())
+
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  people      PersonTag[]
+
+  @@unique([workspaceId, name])
+}
+
+model PersonTag {
+  id        String   @id @default(cuid())
+  personId  String
+  tagId     String
+  createdAt DateTime @default(now())
+
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  tag       Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([personId, tagId])
+}
+
+model RiskProfile {
+  id             String      @id @default(cuid())
+  sessionId      String      @unique
+  conflict       RiskLevel
+  burnout        RiskLevel
+  attrition      RiskLevel
+  sabotage       RiskLevel
+  lowIndependence RiskLevel
+  chaos          RiskLevel
+  toxicCommunication RiskLevel
+  praiseDependency RiskLevel
+  controlResistance RiskLevel
+  ambiguityDifficulty RiskLevel
+  details        Json
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  session        TestSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+model InterviewKit {
+  id              String          @id @default(cuid())
+  workspaceId     String
+  personId        String
+  assessmentLinkId String?
+  sessionId       String
+  verdict         String
+  sections        Json
+  promptInput     Json?
+  model           String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  assessmentLink  AssessmentLink? @relation(fields: [assessmentLinkId], references: [id], onDelete: SetNull)
+  person          Person          @relation(fields: [personId], references: [id], onDelete: Cascade)
+  session         TestSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, personId])
+}
+
+model AuditLog {
+  id          String      @id @default(cuid())
+  workspaceId String?
+  userId      String?
+  action      AuditAction
+  entityType  String?
+  entityId    String?
+  metadata    Json?
+  ipHash      String?
+  createdAt   DateTime    @default(now())
+
+  workspace   Workspace?  @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  user        User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, action])
+  @@index([userId])
+}

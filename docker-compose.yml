@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: archex-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: archex
+      POSTGRES_PASSWORD: archex
+      POSTGRES_DB: archex
+    ports:
+      - "5433:5432"
+    volumes:
+      - archex-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U archex -d archex"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  archex-postgres-data:

@@ -1,0 +1,12 @@
+node_modules
+.next
+dist
+coverage
+test-results
+playwright-report
+*.log
+*.tsbuildinfo
+# Keep environment variables out of version control
+.env
+
+/generated/prisma
